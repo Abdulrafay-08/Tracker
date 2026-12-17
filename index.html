@@ -2,25 +2,40 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Arsal &amp; Sami work schedule</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef2f0;--card:#fff;--ink:#17231f;--mute:#5c6b65;--line:#cbd5d0;--a:#0b7a5c;--b:#b0468a}
-@media(prefers-color-scheme:dark){:root{--bg:#101816;--card:#1a2421;--ink:#e8efec;--mute:#9aaba4;--line:#33423d;--a:#4cc7a2;--b:#e58cc4;color-scheme:dark}}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+:root{--bg:#f3f4fa;--card:#fff;--ink:#171a2e;--mute:#666b85;--line:#e2e4f0;--a:#4f46e5;--b:#db2777}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1020;--card:#181b30;--ink:#eef0ff;--mute:#9a9fbd;--line:#2a2e4a;--a:#8b85ff;--b:#f472b6;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Sora,system-ui,sans-serif}
 main{max-width:34rem;margin:auto;padding:1rem}
-h1{font-size:1.4rem;margin:0 0 .6rem}
-button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.5rem .8rem}
-.nav{display:flex;justify-content:space-between;align-items:center}
-#msg,small{color:var(--mute)}
-.day{display:flex;gap:.6rem;align-items:center;background:var(--card);border:2px solid transparent;border-radius:10px;padding:.6rem;margin:.4rem 0}
-.day.today{border-color:var(--a)}
-.info{flex:1;min-width:0;overflow-wrap:anywhere}
-.info small{display:block}
-label{display:flex;flex-direction:column;align-items:center;font-size:.8rem}
-input{width:1.5rem;height:1.5rem}
+h1{font-size:1.7rem;font-weight:800;letter-spacing:-.03em;margin:.3rem 0 1rem}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.55rem 1rem;cursor:pointer}
+#login{width:100%;background:var(--a);border:0;color:#fff;font-weight:600;margin-top:.8rem}
+#hero{background:linear-gradient(135deg,#4338ca,#a21caf);color:#fff;border-radius:20px;padding:1.2rem}
+#hero b{display:block;font-size:1.6rem;font-weight:800;overflow-wrap:anywhere}
+.nav{display:flex;justify-content:space-between;align-items:center;margin:1.2rem 0 .8rem;font-size:1.1rem}
+#total{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:.7rem}
+.bar{height:6px;background:var(--line);border-radius:9px;margin-top:.5rem;overflow:hidden}
+.bar i{display:block;height:100%}
+#msg{color:var(--mute);text-align:center}
+.day{display:flex;gap:.7rem;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:.6rem;margin:.5rem 0}
+.day.today{border:2px solid var(--a)}
+.date{width:3rem;text-align:center;border-radius:12px;padding:.3rem 0;color:var(--s);background:color-mix(in srgb,var(--s) 16%,transparent)}
+.date b{display:block;font-size:1.2rem}
+.date,.date small{font-size:.75rem}
+.info{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere;font-size:.9rem}
+label{display:flex;flex-direction:column;align-items:center;gap:.15rem;font-size:.65rem;color:var(--mute)}
+input{appearance:none;width:2rem;height:2rem;margin:0;border:2px solid var(--line);border-radius:10px;display:grid;place-content:center;cursor:pointer}
+input:checked{background:var(--c);border-color:var(--c)}
+input:checked::after{content:"✓";color:#fff;font-size:1.1rem}
+input:disabled{opacity:.6}
 </style></head><body><main>
-<h1>Work schedule</h1>
+<h1>Arsal &amp; Sami</h1>
+<div id="hero"></div>
 <div class="nav"><button id="prev" aria-label="Previous month">‹</button><b id="month"></b><button id="next" aria-label="Next month">›</button></div>
-<p id="total"></p>
+<div id="total"></div>
 <button id="login" hidden>Sign in with Google</button>
 <p id="msg">Loading…</p>
 <div id="days"></div>
@@ -37,34 +52,40 @@ const firebaseConfig = {
 };
 const $=id=>document.getElementById(id);
 const sites=['wordzify.com','namezof.com','sizecraft.com'];
+const tones=['#6366f1','#0d9488','#ea580c'];
 const people=[['arsal','Arsal','--a'],['sami','Sami','--b']];
 const key=(y,m,d)=>`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
-// Rotation starts 1 December 2026 with the first site
-const site=(y,m,d)=>sites[(((Date.UTC(y,m,d)-Date.UTC(2026,11,1))/864e5%3)+3)%3];
+// Rotation starts 18 December 2026 with the first site
+const site=(y,m,d)=>sites[(((Date.UTC(y,m,d)-Date.UTC(2026,11,18))/864e5%3)+3)%3];
+const start='2026-12-18';
 const now=new Date(),today=key(now.getFullYear(),now.getMonth(),now.getDate());
 let view=new Date(now.getFullYear(),now.getMonth(),1),ticks={},db=null,stop=null;
 function render(){
  const y=view.getFullYear(),m=view.getMonth(),n=new Date(y,m+1,0).getDate(),count={arsal:0,sami:0};
  $('month').textContent=view.toLocaleDateString('en',{month:'long',year:'numeric'});
- $('days').replaceChildren(...Array.from({length:n},(_,i)=>{
-  const d=i+1,k=key(y,m,d),row=document.createElement('div');
+ $('days').replaceChildren(...Array.from({length:n},(_,i)=>i+1).filter(d=>key(y,m,d)>=start).map(d=>{
+  const k=key(y,m,d),row=document.createElement('div');
   row.className='day'+(k===today?' today':'');
-  const info=document.createElement('div');info.className='info';
-  const date=document.createElement('small');
-  date.textContent=new Date(y,m,d).toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'});
-  info.append(date,site(y,m,d));row.append(info);
+  const date=document.createElement('div');date.className='date';
+  date.style.setProperty('--s',tones[sites.indexOf(site(y,m,d))]);
+  date.innerHTML=`<b>${d}</b><small>${new Date(y,m,d).toLocaleDateString('en',{weekday:'short'})}</small>`;
+  const info=document.createElement('div');info.className='info';info.textContent=site(y,m,d);
+  row.append(date,info);
   for(const [id,name,color] of people){
    const l=document.createElement('label'),c=document.createElement('input');
-   c.type='checkbox';c.checked=!!ticks[k]?.[id];c.disabled=!db;c.style.accentColor=`var(${color})`;
+   c.type='checkbox';c.checked=!!ticks[k]?.[id];c.disabled=!db;
    if(c.checked)count[id]++;
    c.onchange=()=>db.doc('days/'+k).set({[id]:c.checked},{merge:true}).catch(()=>{$('msg').textContent='Couldn’t save. Try again.';render()});
-   l.append(c,name);row.append(l);
+   c.setAttribute('aria-label',name+' '+k);c.style.setProperty('--c',`var(${color})`);l.append(c,name);row.append(l);
   }
   return row}));
- $('total').textContent=`Arsal ${count.arsal}/${n} days · Sami ${count.sami}/${n} days`;
+ const total=$('days').children.length;
+ $('total').innerHTML=people.map(([id,name,color])=>`<div class="stat">${name}<br><small>${count[id]} of ${total} days</small><div class="bar"><i style="width:${total?count[id]/total*100:0}%;background:var(${color})"></i></div></div>`).join('');
+ const t=now;$('hero').innerHTML=today<start?`Starts 18 December<b>${sites[0]}</b>`:`Today, ${t.toLocaleDateString('en',{day:'numeric',month:'long'})}<b>${site(t.getFullYear(),t.getMonth(),t.getDate())}</b>`;
 }
 const move=s=>{view=new Date(view.getFullYear(),view.getMonth()+s,1);render()};
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+if(!window.firebase){render();$('msg').textContent='Preview only: open the GitHub link to sign in.'}else{
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth();
 $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>$('msg').textContent='Sign-in failed. Try again.');
@@ -77,4 +98,5 @@ auth.onAuthStateChanged(u=>{
  render();
 });
 render();
+}
 </script></body></html>
