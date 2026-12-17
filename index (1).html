@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Work tracker</title>
+<style>
+:root{--bg:#eef2f0;--card:#fff;--ink:#17231f;--mute:#5c6b65;--line:#cbd5d0;--a:#0b7a5c;--b:#b0468a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101816;--card:#1a2421;--ink:#e8efec;--mute:#9aaba4;--line:#33423d;--a:#4cc7a2;--b:#e58cc4;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101816;--card:#1a2421;--ink:#e8efec;--mute:#9aaba4;--line:#33423d;--a:#4cc7a2;--b:#e58cc4;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:52rem;margin:auto;padding:1rem}
+h1{font-size:1.6rem;margin:.2rem 0}
+.row{display:flex;gap:.5rem;align-items:center}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:1rem;margin-top:1rem}
+section{background:var(--card);border-radius:12px;padding:1rem;border-top:5px solid var(--c)}
+input,button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:.45rem .6rem}
+button{cursor:pointer}
+.name{border:0;padding:0;font-weight:700;font-size:1.2rem;width:100%}
+.count{color:var(--mute);margin:.2rem 0 .6rem}
+ul{list-style:none;padding:0;margin:0 0 .7rem}
+li{display:flex;gap:.6rem;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--line)}
+li input{width:1.3rem;height:1.3rem;accent-color:var(--c)}
+li span{flex:1;overflow-wrap:anywhere}
+li.done span{text-decoration:line-through;color:var(--mute)}
+li small{display:block;color:var(--mute)}
+li button{border:0;color:var(--mute)}
+form input{flex:1;min-width:0}
+#msg{color:var(--mute)}
+</style></head><body><main>
+<h1>Work tracker</h1>
+<div class="row"><button id="prev" aria-label="Previous day">‹</button><input type="date" id="day"><button id="next" aria-label="Next day">›</button></div>
+<p><button id="login" hidden>Sign in with Google</button></p>
+<p id="msg" role="status">Loading…</p>
+<div class="cols" id="cols"></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyByqVCCjCAVjSGHiGcV8HzaOpQeDAHK2SY",
+  authDomain: "work-tracker-740f9.firebaseapp.com",
+  projectId: "work-tracker-740f9",
+  appId: "1:374112820580:web:bcdea845d6fd086f042e71"
+};
+const $=id=>document.getElementById(id);
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let db=null,tasks=[],names={p1:'Rafay',p2:'Friend'};
+$('day').value=iso(new Date());
+const cols={};
+for(const [who,c] of [['p1','a'],['p2','b']]){
+ const s=document.createElement('section');s.style.setProperty('--c',`var(--${c})`);
+ s.innerHTML='<input class="name" aria-label="Name" maxlength="30"><div class="count"></div><ul></ul><form class="row"><input placeholder="Add a task, e.g. 2 articles" aria-label="New task" maxlength="200"><button>Add</button></form>';
+ $('cols').append(s);
+ const n=s.querySelector('.name'),f=s.querySelector('form');
+ n.onchange=()=>save(()=>db.doc('meta/names').set({...names,[who]:n.value.trim()||names[who]}));
+ f.onsubmit=e=>{e.preventDefault();const i=f.querySelector('input'),title=i.value.trim();if(!title||!db)return;i.value='';
+  save(()=>db.collection('tasks').doc(Date.now()+'-'+Math.random().toString(36).slice(2,7)).set({who,title,date:$('day').value,done:false,doneOn:''}))};
+ cols[who]={s,n};
+}
+async function save(fn){if(!db)return;try{await fn();$('msg').textContent=''}catch(e){$('msg').textContent='Couldn’t save. Check that you have permission to edit, then try again.';render()}}
+function render(){
+ const day=$('day').value;
+ for(const who in cols){
+  const {s,n}=cols[who];
+  if(document.activeElement!==n)n.value=names[who];
+  const list=tasks.filter(t=>t.who===who&&(t.date===day||(t.date<day&&(!t.done||t.doneOn===day))));
+  s.querySelector('.count').textContent=list.length?`${list.filter(t=>t.done).length} of ${list.length} done`:'No tasks for this day yet';
+  s.querySelector('ul').replaceChildren(...list.map(t=>{
+   const li=document.createElement('li');li.className=t.done?'done':'';
+   const c=document.createElement('input');c.type='checkbox';c.checked=t.done;c.setAttribute('aria-label',t.title);
+   c.onchange=()=>save(()=>db.doc('tasks/'+t.id).update({done:c.checked,doneOn:c.checked?day:''}));
+   const x=document.createElement('span');x.textContent=t.title;
+   if(t.date<day){const m=document.createElement('small');m.textContent='From '+t.date;x.append(m)}
+   const d=document.createElement('button');d.textContent='✕';d.setAttribute('aria-label','Delete task');
+   d.onclick=()=>{if(d.textContent==='✕'){d.textContent='Delete?';return}save(()=>db.doc('tasks/'+t.id).delete())};
+   li.append(c,x,d);return li}));
+ }
+}
+function shift(n){const d=new Date($('day').value+'T12:00');d.setDate(d.getDate()+n);$('day').value=iso(d);render()}
+$('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
+$('day').onchange=()=>{if(!$('day').value)$('day').value=iso(new Date());render()};
+render();
+if(firebaseConfig.apiKey==='PASTE'){$('msg').textContent='Add your Firebase config in index.html.'}
+else{
+ firebase.initializeApp(firebaseConfig);
+ const auth=firebase.auth();let stop=[];
+ $('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>$('msg').textContent='Sign-in failed. Try again in Chrome or Safari.');
+ auth.onAuthStateChanged(u=>{
+  stop.forEach(f=>f());stop=[];$('login').hidden=!!u;
+  if(!u){db=null;tasks=[];render();$('msg').textContent='Sign in to see your tasks.';return}
+  db=firebase.firestore();
+  const fail=()=>$('msg').textContent='No access. Check that your email is in the Firestore rules.';
+  stop=[db.collection('tasks').onSnapshot(q=>{$('msg').textContent='';tasks=q.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.id<b.id?-1:1);render()},fail),
+   db.doc('meta/names').onSnapshot(d=>{if(d.exists){names={...names,...d.data()};render()}},fail)];
+ });
+}
+</script></body></html>
