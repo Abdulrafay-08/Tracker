@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arsal &amp; Sami work schedule</title>
+<style>
+:root{--bg:#eef2f0;--card:#fff;--ink:#17231f;--mute:#5c6b65;--line:#cbd5d0;--a:#0b7a5c;--b:#b0468a}
+@media(prefers-color-scheme:dark){:root{--bg:#101816;--card:#1a2421;--ink:#e8efec;--mute:#9aaba4;--line:#33423d;--a:#4cc7a2;--b:#e58cc4;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h1{font-size:1.4rem;margin:0 0 .6rem}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.5rem .8rem}
+.nav{display:flex;justify-content:space-between;align-items:center}
+#msg,small{color:var(--mute)}
+.day{display:flex;gap:.6rem;align-items:center;background:var(--card);border:2px solid transparent;border-radius:10px;padding:.6rem;margin:.4rem 0}
+.day.today{border-color:var(--a)}
+.info{flex:1;min-width:0;overflow-wrap:anywhere}
+.info small{display:block}
+label{display:flex;flex-direction:column;align-items:center;font-size:.8rem}
+input{width:1.5rem;height:1.5rem}
+</style></head><body><main>
+<h1>Work schedule</h1>
+<div class="nav"><button id="prev" aria-label="Previous month">‹</button><b id="month"></b><button id="next" aria-label="Next month">›</button></div>
+<p id="total"></p>
+<button id="login" hidden>Sign in with Google</button>
+<p id="msg">Loading…</p>
+<div id="days"></div>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyByqVCCjCAVjSGHiGcV8HzaOpQeDAHK2SY",
+  authDomain: "work-tracker-740f9.firebaseapp.com",
+  projectId: "work-tracker-740f9",
+  appId: "1:374112820580:web:bcdea845d6fd086f042e71"
+};
+const $=id=>document.getElementById(id);
+const sites=['wordzify.com','namezof.com','sizecraft.com'];
+const people=[['arsal','Arsal','--a'],['sami','Sami','--b']];
+const key=(y,m,d)=>`${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+// Rotation starts 1 December 2026 with the first site
+const site=(y,m,d)=>sites[(((Date.UTC(y,m,d)-Date.UTC(2026,11,1))/864e5%3)+3)%3];
+const now=new Date(),today=key(now.getFullYear(),now.getMonth(),now.getDate());
+let view=new Date(now.getFullYear(),now.getMonth(),1),ticks={},db=null,stop=null;
+function render(){
+ const y=view.getFullYear(),m=view.getMonth(),n=new Date(y,m+1,0).getDate(),count={arsal:0,sami:0};
+ $('month').textContent=view.toLocaleDateString('en',{month:'long',year:'numeric'});
+ $('days').replaceChildren(...Array.from({length:n},(_,i)=>{
+  const d=i+1,k=key(y,m,d),row=document.createElement('div');
+  row.className='day'+(k===today?' today':'');
+  const info=document.createElement('div');info.className='info';
+  const date=document.createElement('small');
+  date.textContent=new Date(y,m,d).toLocaleDateString('en',{weekday:'short',day:'numeric',month:'short'});
+  info.append(date,site(y,m,d));row.append(info);
+  for(const [id,name,color] of people){
+   const l=document.createElement('label'),c=document.createElement('input');
+   c.type='checkbox';c.checked=!!ticks[k]?.[id];c.disabled=!db;c.style.accentColor=`var(${color})`;
+   if(c.checked)count[id]++;
+   c.onchange=()=>db.doc('days/'+k).set({[id]:c.checked},{merge:true}).catch(()=>{$('msg').textContent='Couldn’t save. Try again.';render()});
+   l.append(c,name);row.append(l);
+  }
+  return row}));
+ $('total').textContent=`Arsal ${count.arsal}/${n} days · Sami ${count.sami}/${n} days`;
+}
+const move=s=>{view=new Date(view.getFullYear(),view.getMonth()+s,1);render()};
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth();
+$('login').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(()=>$('msg').textContent='Sign-in failed. Try again.');
+auth.onAuthStateChanged(u=>{
+ if(stop)stop();stop=null;db=null;ticks={};$('login').hidden=!!u;
+ if(!u){$('msg').textContent='Sign in to tick your work.';render();return}
+ db=firebase.firestore();
+ stop=db.collection('days').onSnapshot(q=>{$('msg').textContent='';ticks={};q.forEach(d=>ticks[d.id]=d.data());render()},
+  ()=>{$('msg').textContent='No access. Check your email in the Firestore rules.'});
+ render();
+});
+render();
+</script></body></html>
